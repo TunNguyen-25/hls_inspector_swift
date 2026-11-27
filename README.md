@@ -53,6 +53,20 @@ HLSInspector.start(logLevel: .none)   // .none | .error | .info | .debug (defaul
 | `.info` | All of the above, plus every request and the dashboard URLs |
 | `.debug` | All of the above, plus raw playlist bodies |
 
+### Dashboard
+
+```swift
+HLSInspector.start(dashboard: .localhost)   // .off | .localhost | .lan (default)
+```
+
+| Mode | Dashboard & debug API |
+|---|---|
+| `.off` | Disabled, and nothing is kept in memory. Only the proxy and console logging run |
+| `.localhost` | Available on `127.0.0.1` only. No Local Network permission prompt |
+| `.lan` | Also available to other machines on the same Wi-Fi (port 8766, token required) |
+
+Options can be combined: `HLSInspector.start(logLevel: .error, dashboard: .off)`.
+
 Don't call `wrap` while AirPlaying, because the receiver can't reach the iPhone's `127.0.0.1`.
 
 ## Viewing the traffic

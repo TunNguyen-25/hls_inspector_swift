@@ -8,6 +8,17 @@ import Network
 /// A second listener on every interface (`lanPort`) serves only the dashboard and debug API,
 /// behind a token (`HLSLAN`), so another machine on the same Wi-Fi can watch. It never proxies.
 ///
+/// Where the dashboard and debug API (`/__inspector…`) are served.
+public enum HLSDashboard {
+    /// No dashboard, no debug API, nothing recorded in memory. Proxy and console log only.
+    case off
+    /// On `127.0.0.1` only: the simulator's Mac, or a device through `iproxy`.
+    case localhost
+    /// Also on every interface (port 8766, token required) for other machines on the same Wi-Fi.
+    /// Needs `NSLocalNetworkUsageDescription`; iOS asks for Local Network permission.
+    case lan
+}
+
 /// Usage: `AVURLAsset(url: HLSInspector.shared.wrap(url))`. Returns `url` unchanged
 /// if the proxy can't start or the URL isn't http(s).
 public final class HLSInspector {
@@ -22,14 +33,18 @@ public final class HLSInspector {
     private var mapper: HLSURLMapper?
     private var nextID = 0 // touched only on `queue`
     private var nextSession = 0 // under `lock`
+    // ponytail: unsynchronized; meant to be set once at launch via `start`.
+    private var dashboard: HLSDashboard = .lan
 
     private init() {}
 
     /// Starts the proxy early so the dashboard and debug API are up before anything plays.
     /// Call once at launch, debug only. Prints the dashboard URL to the log.
     /// `logLevel` only affects the console; the dashboard and debug API always record everything.
-    public static func start(logLevel: HLSLogLevel = .debug) {
+    public static func start(logLevel: HLSLogLevel = .debug, dashboard: HLSDashboard = .lan) {
         shared.logger.level = logLevel
+        shared.dashboard = dashboard
+        HLSStore.shared.isRecording = dashboard != .off
         DispatchQueue.global().async { _ = shared.startIfNeeded() }
     }
 
@@ -60,10 +75,14 @@ public final class HLSInspector {
               let port = listener.port?.rawValue else { return nil }
         self.listener = listener
         mapper = HLSURLMapper(port: port)
+        guard dashboard != .off else {
+            logger.info("listening on 127.0.0.1:\(port) · dashboard off")
+            return mapper
+        }
         logger.info("listening on 127.0.0.1:\(port) · dashboard http://127.0.0.1:\(port)\(HLSStore.dashboardPath) · debug API http://127.0.0.1:\(port)\(HLSStore.apiPrefix)")
 
         // Optional: the proxy works without it. Fixed port only, so the LAN URL stays the same.
-        if let lan = listen(on: Self.lanPort, lan: true), let lanPort = lan.port?.rawValue {
+        if dashboard == .lan, let lan = listen(on: Self.lanPort, lan: true), let lanPort = lan.port?.rawValue {
             lanListener = lan
             HLSLAN.port = lanPort
             let urls = HLSLAN.dashboardURLs()
@@ -146,7 +165,7 @@ public final class HLSInspector {
                 if lan {
                     self.serveLAN(head, on: connection)
                 } else if head.target.hasPrefix(HLSStore.apiPrefix) {
-                    self.serveAPI(head.method, head.target, on: connection)
+                    self.dashboard == .off ? self.reply(connection, status: 404) : self.serveAPI(head.method, head.target, on: connection)
                 } else {
                     self.forward(head, on: connection)
                 }

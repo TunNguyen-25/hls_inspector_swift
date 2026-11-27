@@ -30,8 +30,11 @@ final class HLSStore {
     }
 
     private(set) var sessions: [Session] = [] // newest first
+    /// False when the dashboard is off: nothing reads the history, so don't keep it.
+    var isRecording = true
 
     func begin(session id: Int, url: URL) {
+        guard isRecording else { return }
         DispatchQueue.main.async {
             self.sessions.insert(Session(id: id, url: url, startedAt: Date(), lastActivity: Date()), at: 0)
             if self.sessions.count > Self.maxSessions { self.sessions.removeLast() }
@@ -40,6 +43,7 @@ final class HLSStore {
 
     /// Adds the record, or replaces the in-flight one with the same id.
     func upsert(_ record: HLSExchangeRecord) {
+        guard isRecording else { return }
         DispatchQueue.main.async {
             guard let index = self.sessions.firstIndex(where: { $0.id == record.session }) else { return }
             var session = self.sessions[index]
