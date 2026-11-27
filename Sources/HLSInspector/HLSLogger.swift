@@ -241,10 +241,13 @@ final class HLSLogger {
         return result
     }
 
-    /// `url#a-b` for a closed `Range: bytes=a-b`, else the bare URL.
+    /// `url#b` (last byte) for a closed `Range: bytes=a-b`, else the bare URL. Keyed on the end only because
+    /// AVPlayer fetches the `EXT-X-MAP` init segment and the first segment in one request (`bytes=0-<end of seg 1>`).
     static func segmentKey(_ url: URL, range: String?) -> String {
-        guard let range, range.hasPrefix("bytes="), !range.hasSuffix("-"), !range.contains(",") else { return url.absoluteString }
-        return url.absoluteString + "#" + range.dropFirst("bytes=".count)
+        guard let range, range.hasPrefix("bytes="), !range.contains(","),
+              let end = range.split(separator: "-", omittingEmptySubsequences: false).last, !end.isEmpty
+        else { return url.absoluteString }
+        return url.absoluteString + "#" + end
     }
 
     private static func renditionCounts(_ types: [String]) -> String {

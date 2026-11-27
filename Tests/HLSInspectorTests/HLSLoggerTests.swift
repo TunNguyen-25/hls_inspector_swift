@@ -102,6 +102,7 @@ final class HLSLoggerTests: XCTestCase {
         let segment = cdn("/v6/main.mp4")
         XCTAssertEqual(durations[HLSLogger.segmentKey(segment, range: "bytes=719-1718")], 6.0)
         XCTAssertEqual(durations[HLSLogger.segmentKey(segment, range: "bytes=1719-2218")], 5.5) // continues the previous range
+        XCTAssertEqual(durations[HLSLogger.segmentKey(segment, range: "bytes=0-1718")], 6.0) // AVPlayer: init + first segment in one request
         XCTAssertEqual(durations[HLSLogger.segmentKey(cdn("/other/seg.ts"), range: nil)], 4)
         XCTAssertEqual(HLSLogger.segmentKey(segment, range: "bytes=0-"), segment.absoluteString) // open range: bare URL
 

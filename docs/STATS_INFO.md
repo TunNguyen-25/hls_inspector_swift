@@ -6,7 +6,7 @@ Mỗi số liệu dưới đây ghi rõ dữ liệu gốc và cách tính. Dashb
 
 Swift đo các giá trị sau cho mỗi request:
 
-- **`bytes`**: kích thước body nhận được từ CDN, gán ở [HLSInspector.swift:252](../Sources/HLSInspector/HLSInspector.swift#L252).
+- **`bytes`**: kích thước body nhận được từ CDN, gán ở [HLSInspector.swift:254](../Sources/HLSInspector/HLSInspector.swift#L254).
   - Không tính header.
   - Là body **sau khi giải nén** (gzip).
   - Với playlist: là bản gốc, trước khi proxy viết lại URL bên trong.
@@ -14,9 +14,9 @@ Swift đo các giá trị sau cho mỗi request:
 - **`wireBytes`**: số byte body thực sự đi trên mạng, tức **trước khi giải nén**, gồm cả framing của giao thức. Lấy từ `countOfResponseBodyBytesReceived` của metrics ([HLSExchange.swift:23](../Sources/HLSInspector/HLSExchange.swift#L23)).
   - Không có khi request chưa xong.
   - Khi CDN không nén, `wireBytes` ≈ `bytes`. Khi có gzip, `wireBytes` có thể nhỏ hơn nhiều lần.
-- **`ms`**: thời gian từ ngay trước khi proxy gửi request lên CDN đến khi nhận xong response ([HLSInspector.swift:213-216](../Sources/HLSInspector/HLSInspector.swift#L213-L216)). Không tính đoạn giữa player và proxy.
-- **`duration`**: thời lượng segment, lấy từ `#EXTINF` trong media playlist đã tải trước đó ([HLSInspector.swift:270](../Sources/HLSInspector/HLSInspector.swift#L270), [HLSLogger.swift:216-249](../Sources/HLSInspector/HLSLogger.swift#L216-L249)).
-  - Segment được ghép với dòng `#EXTINF` theo URL, và theo cả byte range nếu playlist dùng `#EXT-X-BYTERANGE`.
+- **`ms`**: thời gian từ ngay trước khi proxy gửi request lên CDN đến khi nhận xong response ([HLSInspector.swift:215-218](../Sources/HLSInspector/HLSInspector.swift#L215-L218)). Không tính đoạn giữa player và proxy.
+- **`duration`**: thời lượng segment, lấy từ `#EXTINF` trong media playlist đã tải trước đó ([HLSInspector.swift:272](../Sources/HLSInspector/HLSInspector.swift#L272), [HLSLogger.swift:216-252](../Sources/HLSInspector/HLSLogger.swift#L216-L252)).
+  - Segment được ghép với dòng `#EXTINF` theo URL. Nếu playlist dùng `#EXT-X-BYTERANGE`, ghép thêm theo **byte cuối** của range. Nhờ vậy, request mà AVPlayer gộp init segment với segment đầu (ví dụ `bytes=0-1508718`) vẫn khớp được.
   - Chỉ có ở segment.
 
 Proxy không dùng cache (`urlCache = nil`, [HLSInspector.swift:31](../Sources/HLSInspector/HLSInspector.swift#L31)). Mọi request đều đi tới CDN, nên số liệu luôn là số đo trên mạng thật.
@@ -24,7 +24,7 @@ Proxy không dùng cache (`urlCache = nil`, [HLSInspector.swift:31](../Sources/H
 Một request được tính là:
 
 - **Lỗi** khi có `error` hoặc `status >= 400` ([HLSStore.swift:29](../Sources/HLSInspector/HLSStore.swift#L29), [dashboard.js:51](../Sources/HLSInspector/Dashboard/dashboard.js#L51)).
-  - `error` gồm cả trường hợp đã có status nhưng **mất kết nối giữa chừng** ([HLSInspector.swift:218](../Sources/HLSInspector/HLSInspector.swift#L218)). Khi đó player nhận 502, bảng hiện status (ví dụ `200`) trong ô màu đỏ.
+  - `error` gồm cả trường hợp đã có status nhưng **mất kết nối giữa chừng** ([HLSInspector.swift:220](../Sources/HLSInspector/HLSInspector.swift#L220)). Khi đó player nhận 502, bảng hiện status (ví dụ `200`) trong ô màu đỏ.
   - Redirect 3xx không tính là lỗi.
 - **Xong** khi đã có response hoặc đã có lỗi ([HLSExchange.swift:21](../Sources/HLSInspector/HLSExchange.swift#L21)).
 
