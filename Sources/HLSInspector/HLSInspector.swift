@@ -27,7 +27,9 @@ public final class HLSInspector {
 
     /// Starts the proxy early so the dashboard and debug API are up before anything plays.
     /// Call once at launch, debug only. Prints the dashboard URL to the log.
-    public static func start() {
+    /// `logLevel` only affects the console; the dashboard and debug API always record everything.
+    public static func start(logLevel: HLSLogLevel = .debug) {
+        shared.logger.level = logLevel
         DispatchQueue.global().async { _ = shared.startIfNeeded() }
     }
 

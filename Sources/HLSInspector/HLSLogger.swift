@@ -15,11 +15,27 @@ import os
 ///     │ Response Age: 3
 ///     │          Server: nginx
 ///     └─
+/// How much HLSInspector writes to the console. Dashboard and debug API record everything regardless.
+public enum HLSLogLevel: Int, Comparable {
+    /// Nothing.
+    case none
+    /// Failed requests (network error or HTTP status >= 400) and proxy errors.
+    case error
+    /// Plus every request and the dashboard URLs.
+    case info
+    /// Plus the raw body of every playlist.
+    case debug
+
+    public static func < (lhs: Self, rhs: Self) -> Bool { lhs.rawValue < rhs.rawValue }
+}
+
 final class HLSLogger {
     private let logger = Logger(subsystem: "HLSInspector", category: "proxy")
+    // ponytail: unsynchronized; meant to be set once at launch via `HLSInspector.start(logLevel:)`.
+    var level: HLSLogLevel = .debug
 
-    func info(_ message: String) { logger.info("\(message, privacy: .public)") }
-    func error(_ message: String) { logger.error("\(message, privacy: .public)") }
+    func info(_ message: String) { write([message], level: .info) }
+    func error(_ message: String) { write([message], level: .error) }
 
     func requestStarted(_ record: HLSExchangeRecord) {
         let range = record.requestHeaders.first { $0.0.lowercased() == "range" }.map { " · \($0.1)" } ?? ""
@@ -28,7 +44,8 @@ final class HLSLogger {
 
     func exchangeFinished(_ record: HLSExchangeRecord) {
         let failed = record.error != nil || (record.response?.statusCode ?? 0) >= 400
-        write(Self.format(record), level: failed ? .error : .info)
+        let level: HLSLogLevel = failed ? .error : .info
+        if self.level >= level { write(Self.format(record), level: level) }
         if let playlist = record.playlist {
             write(["#\(record.id) playlist body ─ \(record.url.absoluteString)"] + playlist.components(separatedBy: .newlines), level: .debug)
         }
@@ -36,16 +53,18 @@ final class HLSLogger {
 
     // ponytail: unified logging truncates long entries (~1 KB), so a block is split by lines into
     // several entries. Raise the limit if it turns out larger on the OS versions we debug on.
-    private func write(_ lines: [String], level: OSLogType) {
+    private func write(_ lines: [String], level: HLSLogLevel) {
+        guard self.level >= level else { return }
+        let type: OSLogType = level == .error ? .error : level == .info ? .info : .debug
         var chunk = ""
         for line in lines {
             if !chunk.isEmpty, chunk.utf8.count + line.utf8.count > 900 {
-                logger.log(level: level, "\(chunk, privacy: .public)")
+                logger.log(level: type, "\(chunk, privacy: .public)")
                 chunk = ""
             }
             chunk += chunk.isEmpty ? line : "\n" + line
         }
-        if !chunk.isEmpty { logger.log(level: level, "\(chunk, privacy: .public)") }
+        if !chunk.isEmpty { logger.log(level: type, "\(chunk, privacy: .public)") }
     }
 
     // MARK: - Formatting

@@ -38,6 +38,21 @@ url = HLSInspector.shared.wrap(url)   // returns the original URL if the proxy i
 let asset = AVURLAsset(url: url)
 ```
 
+### Console logging
+
+Pass a log level to `start` to control console output. The dashboard and debug API still record every request.
+
+```swift
+HLSInspector.start(logLevel: .none)   // .none | .error | .info | .debug (default)
+```
+
+| Level | Logs |
+|---|---|
+| `.none` | Nothing |
+| `.error` | Failed requests (network error or HTTP ≥ 400) and proxy errors |
+| `.info` | All of the above, plus every request and the dashboard URLs |
+| `.debug` | All of the above, plus raw playlist bodies |
+
 Don't call `wrap` while AirPlaying, because the receiver can't reach the iPhone's `127.0.0.1`.
 
 ## Viewing the traffic
