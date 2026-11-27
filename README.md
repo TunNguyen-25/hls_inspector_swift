@@ -1,68 +1,71 @@
 # HLSInspector
 
-Proxy HTTP chạy trên `127.0.0.1` ngay trong app, dùng để debug luồng HLS của AVPlayer. Player tải playlist và segment qua proxy, proxy chuyển tiếp nguyên vẹn sang CDN và ghi lại từng request/response. Bạn xem lại bằng dashboard web, debug API hoặc Console.
+An in-app HTTP proxy on `127.0.0.1` for debugging AVPlayer HLS streams. The player loads playlists and segments through the proxy, which forwards them unchanged to the CDN and records every request and response. You can inspect the traffic in a web dashboard, through a debug API, or in Console.
 
-Hỗ trợ iOS 15+. Chỉ nên dùng ở bản **Debug**.
+Requires iOS 15+. Intended for **Debug** builds only.
 
-## Cài đặt
+## Installation
 
-Xcode: **File › Add Package Dependencies…**, nhập URL của repo này.
+In Xcode, choose **File › Add Package Dependencies…** and enter this repository's URL.
 
-Hoặc trong `Package.swift`:
+Or add it to `Package.swift`:
 
 ```swift
 dependencies: [
-    .package(url: "<url-repo>", branch: "main"),
+    .package(url: "<repo-url>", branch: "main"),
 ],
 targets: [
     .target(name: "App", dependencies: ["HLSInspector"]),
 ]
 ```
 
-## Sử dụng
+## Usage
 
 ```swift
 #if DEBUG
 import HLSInspector
 #endif
 
-// AppDelegate.didFinishLaunching: bật proxy, log in ra URL dashboard
+// AppDelegate.didFinishLaunching: starts the proxy and logs the dashboard URL
 #if DEBUG
 HLSInspector.start()
 #endif
 
-// Trước khi tạo AVURLAsset
+// Before creating the AVURLAsset
 #if DEBUG
-url = HLSInspector.shared.wrap(url)   // trả về url gốc nếu proxy không chạy hoặc url không phải http(s)
+url = HLSInspector.shared.wrap(url)   // returns the original URL if the proxy isn't running or the URL isn't http(s)
 #endif
 let asset = AVURLAsset(url: url)
 ```
 
-Không `wrap` khi đang AirPlay, vì máy nhận không truy cập được `127.0.0.1` của iPhone.
+Don't call `wrap` while AirPlaying, because the receiver can't reach the iPhone's `127.0.0.1`.
 
-## Xem log
+## Viewing the traffic
 
-- **Dashboard**: `http://localhost:8765/__inspector/ui`. Simulator thì mở thẳng trên Mac. Máy thật thì chạy `iproxy 8765 8765` trước.
-- **Qua Wi-Fi**: `http://<ip-iphone>:8766/__inspector/ui?t=<token>`. Link đầy đủ có trong log. Cần thêm key `NSLocalNetworkUsageDescription` vào `Info.plist` của app.
+- **Dashboard**: `http://localhost:8765/__inspector/ui`. On the simulator, open it directly on your Mac. On a device, run `iproxy 8765 8765` first.
+- **Over Wi-Fi**: `http://<iphone-ip>:8766/__inspector/ui?t=<token>`. The full link is printed in the log. Your app's `Info.plist` must include `NSLocalNetworkUsageDescription`.
 - **Debug API** (JSON/text):
   ```sh
-  curl -s localhost:8765/__inspector                  # danh sách session
-  curl -s localhost:8765/__inspector/sessions/<id>    # request của một session
-  curl -s localhost:8765/__inspector/records/<id>     # chi tiết một request
+  curl -s localhost:8765/__inspector                  # list sessions
+  curl -s localhost:8765/__inspector/sessions/<id>    # requests in one session
+  curl -s localhost:8765/__inspector/records/<id>     # details of one request
   ```
 - **Console**: subsystem `HLSInspector`, category `proxy`.
 
-Nếu port 8765 bận, proxy sẽ lấy port ngẫu nhiên. Xem port trong dòng log `listening on 127.0.0.1:<port>`.
+If port 8765 is busy, the proxy uses a random port. Look for the `listening on 127.0.0.1:<port>` line in the log.
 
-## Giới hạn
+## Limitations
 
-- Chỉ lưu trong bộ nhớ: tối đa 30 session, mỗi session 3000 request.
-- Không giải mã DRM: khoá `skd://` vẫn đi qua `resourceLoader` của app.
-- Không dùng được với AirPlay hay Chromecast.
+- In-memory only: up to 30 sessions, 3,000 requests per session.
+- No DRM decryption: `skd://` keys still go through your app's `resourceLoader`.
+- Doesn't work with AirPlay or Chromecast.
 
-## Phát triển
+## Playground
+
+`HLSInspectorPlayground/` is a sample iOS app with an AVPlayer and a field for entering an HLS URL. It plays Apple's bipbop sample stream by default.
 
 ```sh
-swift build
-swift test
+open HLSInspectorPlayground/HLSInspectorPlayground.xcodeproj
 ```
+
+Run it on a simulator, then open `http://localhost:8765/__inspector/ui` on your Mac.
