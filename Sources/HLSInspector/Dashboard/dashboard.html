@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HLS Inspector</title>
+<link rel="stylesheet" href="/__inspector/ui/dashboard.css">
+</head>
+<body>
+<header>
+  <h1>HLS Inspector</h1>
+  <span id="conn"><span class="dot"></span> đang kết nối…</span>
+  <span class="spacer"></span>
+  <span id="lan" hidden></span>
+  <button class="danger" id="clearAll">Xoá hết</button>
+</header>
+<main>
+  <section>
+    <div class="bar"><strong>URL đã phát</strong></div>
+    <div class="scroll" id="sessions"><div class="empty">Chưa có URL nào được phát</div></div>
+  </section>
+  <section>
+    <div class="bar">
+      <input type="search" id="filter" placeholder="Lọc theo URL">
+      <label><input type="checkbox" id="onlyErr"> Chỉ lỗi</label>
+      <span id="sessionActions"></span>
+    </div>
+    <div class="scroll" id="records"><div class="empty">Chọn một URL bên trái</div></div>
+  </section>
+  <section>
+    <div class="bar" id="detailActions"><strong>Chi tiết request</strong></div>
+    <div class="scroll"><pre id="detail" class="empty">Chọn một request</pre></div>
+  </section>
+</main>
+<div id="toast"></div>
+<script src="/__inspector/ui/dashboard.js"></script>
+</body>
+</html>
