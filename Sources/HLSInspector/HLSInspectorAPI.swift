@@ -1,7 +1,7 @@
 import Foundation
 
 /// Debug API + dashboard on the proxy port, for the browser, curl and coding agents (see README):
-///   GET    /__inspector/ui[/<file>]           dashboard (Dashboard/*.html|css|js, polls the routes below)
+///   GET    /__inspector/ui[/<file>]           dashboard (Dashboard/*.html|css|js + i18n.js, polls the routes below)
 ///   GET    /__inspector                       sessions (JSON)
 ///   GET    /__inspector/info                  LAN dashboard links, token included (JSON)
 ///   GET    /__inspector/sessions/<id>         one session + its requests, newest first (JSON)
@@ -77,6 +77,7 @@ extension HLSStore {
         "dashboard.html": "text/html; charset=utf-8",
         "dashboard.css": "text/css; charset=utf-8",
         "dashboard.js": "text/javascript; charset=utf-8",
+        "i18n.js": "text/javascript; charset=utf-8",
     ]
 
     /// Read on each request (tiny, debug only). Lives in `Dashboard/` inside the SPM resource bundle.

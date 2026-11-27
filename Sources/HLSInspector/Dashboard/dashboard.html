@@ -8,31 +8,48 @@
 </head>
 <body>
 <header>
-  <h1>HLS Inspector</h1>
-  <span id="conn"><span class="dot"></span> đang kết nối…</span>
+  <div class="brand">
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect width="24" height="24" rx="6" fill="currentColor"/><path d="M9 7.5v9l7.5-4.5z" fill="var(--bg)"/></svg>
+    <h1>HLS Inspector</h1>
+  </div>
+  <span id="conn" class="pill"><span class="dot"></span> <span data-i18n="connecting"></span></span>
   <span class="spacer"></span>
   <span id="lan" hidden></span>
-  <button class="danger" id="clearAll">Xoá hết</button>
+  <div class="seg" id="lang" role="group" aria-label="Language"></div>
+  <button class="danger" id="clearAll" data-i18n="clearAll"></button>
 </header>
 <main>
   <section>
-    <div class="bar"><strong>URL đã phát</strong></div>
-    <div class="scroll" id="sessions"><div class="empty">Chưa có URL nào được phát</div></div>
+    <div class="bar"><strong data-i18n="sessions"></strong></div>
+    <div class="scroll" id="sessions"></div>
   </section>
   <section>
+    <div class="bar" id="sessionBar"></div>
     <div class="bar">
-      <input type="search" id="filter" placeholder="Lọc theo URL">
-      <label><input type="checkbox" id="onlyErr"> Chỉ lỗi</label>
-      <span id="sessionActions"></span>
+      <input type="search" id="filter" data-i18n-placeholder="filter">
+      <label class="check"><input type="checkbox" id="onlyErr"> <span data-i18n="onlyErr"></span></label>
+      <div class="seg" id="kinds">
+        <button data-kind="all" data-i18n="kindAll"></button>
+        <button data-kind="playlist" data-i18n="kindPlaylist"></button>
+        <button data-kind="segment" data-i18n="kindSegment"></button>
+        <button data-kind="key" data-i18n="kindKey"></button>
+        <button data-kind="file" data-i18n="kindFile"></button>
+      </div>
     </div>
-    <div class="scroll" id="records"><div class="empty">Chọn một URL bên trái</div></div>
+    <div id="stats"></div>
+    <div class="scroll" id="records"></div>
   </section>
   <section>
-    <div class="bar" id="detailActions"><strong>Chi tiết request</strong></div>
-    <div class="scroll"><pre id="detail" class="empty">Chọn một request</pre></div>
+    <div class="bar" id="detailActions"></div>
+    <div class="tabs" id="tabs">
+      <button data-tab="overview" data-i18n="tabOverview"></button>
+      <button data-tab="raw" data-i18n="tabRaw"></button>
+    </div>
+    <div class="scroll" id="detail"></div>
   </section>
 </main>
 <div id="toast"></div>
+<script src="/__inspector/ui/i18n.js"></script>
 <script src="/__inspector/ui/dashboard.js"></script>
 </body>
 </html>
