@@ -51,6 +51,7 @@ function size(b) {
 const isFailed = r => r.error != null || (r.status ?? 0) >= 400;
 const kindGroup = k => (k === 'master' || k.includes('playlist')) ? 'playlist' : k;
 function statusPill(r) {
+  if (r.error != null) return `<span class="status serr">${r.status ?? 'ERR'}</span>`; // incl. a response cut off mid-body
   if (r.status != null) return `<span class="status s${String(r.status)[0]}">${r.status}</span>`;
   return r.finished ? '<span class="status serr">ERR</span>' : '<span class="status spend"><span class="spin"></span></span>';
 }
@@ -141,12 +142,16 @@ function renderStats() {
   const rs = state.records, done = rs.filter(r => r.finished && r.error == null);
   if (state.session == null || !rs.length) { $('stats').innerHTML = ''; return; }
   const failed = rs.filter(isFailed).length;
-  const bytes = done.reduce((a, r) => a + r.bytes, 0);
+  const bytes = done.reduce((a, r) => a + (r.wireBytes ?? r.bytes), 0); // on the network, before gzip decoding
   const avg = done.length ? Math.round(done.reduce((a, r) => a + r.ms, 0) / done.length) : 0;
   const max = done.reduce((a, r) => Math.max(a, r.ms), 0);
+  // download time / segment duration: >= 1 means the segment took longer to fetch than to play
+  const ratios = done.filter(r => r.duration > 0).map(r => r.ms / 1000 / r.duration);
+  const maxRatio = ratios.length ? Math.max(...ratios) : null;
   const stat = (label, value, cls = '') => `<div class="stat ${cls}"><span>${esc(label)}</span><b>${esc(value)}</b></div>`;
   $('stats').innerHTML = stat(t('statRequests'), rs.length) + stat(t('statFailed'), failed, failed ? 'err' : '') +
-    stat(t('statBytes'), size(bytes)) + stat(t('statAvg'), avg + ' ms') + stat(t('statMax'), max + ' ms');
+    stat(t('statBytes'), size(bytes)) + stat(t('statAvg'), avg + ' ms') + stat(t('statMax'), max + ' ms') +
+    (maxRatio == null ? '' : stat(t('statLoad'), maxRatio.toFixed(2) + '×', maxRatio >= 1 ? 'err' : ''));
 }
 
 function renderRecords() {
@@ -237,7 +242,7 @@ function renderOverview(r, log) {
   if (rows.Error) out.push(`<div class="callout err"><b>${esc(t('Error'))}</b>${esc(rows.Error.join('\n'))}</div>`);
   if (rows.Redirect) out.push(`<div class="callout warn"><b>${esc(t('Redirect'))}</b><span class="mono">${esc(rows.Redirect[0])}</span></div>`);
   if (rows.Time && r.finished) out.push(section(t('timing'), timingBar(rows.Time[0])));
-  const info = ['Size', 'Speed', 'Conn'].filter(k => rows[k]).map(k => [t(k), rows[k].join(' ')]);
+  const info = ['Size', 'Speed', 'Segment', 'Conn'].filter(k => rows[k]).map(k => [t(k), rows[k].join(' ')]);
   if (info.length) out.push(`<div class="card grid">${info.map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</div>`);
   if (rows.Playlist) out.push(section(t('Playlist'), `<ul class="summary">${rows.Playlist.map(l => `<li class="mono">${esc(l)}</li>`).join('')}</ul>`));
   if (log.body != null) {

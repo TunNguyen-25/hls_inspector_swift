@@ -72,7 +72,7 @@ final class HLSLogger {
     static func format(_ record: HLSExchangeRecord) -> [String] {
         let status = record.response?.statusCode
         let pending = status == nil && record.error == nil
-        let icon = status.map { $0 < 300 ? "✅" : $0 < 400 ? "↪️" : "❌" } ?? (pending ? "⏳" : "❌")
+        let icon = record.error != nil ? "❌" : status.map { $0 < 300 ? "✅" : $0 < 400 ? "↪️" : "❌" } ?? "⏳"
         let kind = kind(of: record.url, playlist: record.playlist)
         var rows: [(String, [String])] = []
 
@@ -88,10 +88,18 @@ final class HLSLogger {
 
         if let response = record.response {
             let type = response.value(forHTTPHeaderField: "Content-Type") ?? "-"
-            rows.append(("Size", ["\(ByteCountFormatter.string(fromByteCount: Int64(record.bodyBytes), countStyle: .file)) · \(type)"]))
+            // Only when compressed: otherwise wire and body differ by protocol framing alone.
+            let wire = response.value(forHTTPHeaderField: "Content-Encoding") != nil
+                ? record.wireBytes.map { " · \(bytes($0)) on wire" } ?? "" : ""
+            rows.append(("Size", ["\(bytes(record.bodyBytes)) · \(type)\(wire)"]))
         }
         rows.append(("Time", [timing(record)]))
         rows.append(("Speed", speed(record).map { [$0] } ?? []))
+        if let duration = record.segmentDuration, duration > 0, record.response != nil {
+            rows.append(("Segment", [String(format: "%.1fs · load %.2f× · media %.1f Mbps", duration,
+                                            Double(record.elapsedMs) / 1000 / duration,
+                                            Double(record.bodyBytes) * 8 / duration / 1_000_000)]))
+        }
         rows.append(("Conn", connection(record.metrics).map { [$0] } ?? []))
         if let playlist = record.playlist { rows.append(("Playlist", playlistSummary(playlist))) }
         if let response = record.response {
@@ -142,11 +150,17 @@ final class HLSLogger {
         return parts.compactMap { name, value in value.map { "\(name) \($0)ms" } }.joined(separator: " · ")
     }
 
+    private static func bytes(_ count: Int) -> String {
+        ByteCountFormatter.string(fromByteCount: Int64(count), countStyle: .file)
+    }
+
+    /// Network throughput: wire bytes when known (a gzipped playlist would otherwise read many times too fast).
     private static func speed(_ record: HLSExchangeRecord) -> String? {
-        guard record.bodyBytes > 0 else { return nil }
+        let bytes = record.wireBytes ?? record.bodyBytes
+        guard bytes > 0 else { return nil }
         func mbps(_ ms: Int?) -> String? {
             guard let ms, ms > 0 else { return nil }
-            return String(format: "%.1f Mbps", Double(record.bodyBytes) * 8 / Double(ms) / 1000)
+            return String(format: "%.1f Mbps", Double(bytes) * 8 / Double(ms) / 1000)
         }
         let download = mbps(ms(record.metrics?.responseStartDate, record.metrics?.responseEndDate)).map { "\($0) (download)" }
         let total = mbps(record.elapsedMs).map { "\($0) (total)" }
@@ -193,6 +207,44 @@ final class HLSLogger {
         if let first = lines.first(where: { !$0.isEmpty && !$0.hasPrefix("#") }) { summary.append("first \(first)") }
         if let last = lines.last(where: { !$0.isEmpty && !$0.hasPrefix("#") }) { summary.append("last  \(last)") }
         return summary
+    }
+
+    // MARK: - Segment durations
+
+    /// `#EXTINF` per segment of a media playlist, keyed like `segmentKey` (URI resolved against `base`,
+    /// plus the `#EXT-X-BYTERANGE` sub-range when there is one).
+    static func segmentDurations(in playlist: String, base: URL) -> [String: TimeInterval] {
+        var result: [String: TimeInterval] = [:]
+        var duration: TimeInterval?
+        var byteRange: (length: Int, offset: Int?)?
+        var nextOffset: [String: Int] = [:] // a range without "@offset" continues the previous one
+        for raw in playlist.components(separatedBy: .newlines) {
+            let line = raw.trimmingCharacters(in: .whitespaces)
+            if line.hasPrefix("#EXTINF:") {
+                duration = TimeInterval(line.dropFirst("#EXTINF:".count).split(separator: ",").first ?? "")
+            } else if line.hasPrefix("#EXT-X-BYTERANGE:") {
+                let parts = line.dropFirst("#EXT-X-BYTERANGE:".count).split(separator: "@")
+                byteRange = Int(parts.first ?? "").map { ($0, parts.count > 1 ? Int(parts[1]) : nil) }
+            } else if !line.isEmpty, !line.hasPrefix("#") {
+                guard let url = URL(string: line, relativeTo: base)?.absoluteURL else { continue }
+                var key = url.absoluteString
+                if let (length, offset) = byteRange {
+                    let start = offset ?? nextOffset[key] ?? 0
+                    nextOffset[key] = start + length
+                    key = segmentKey(url, range: "bytes=\(start)-\(start + length - 1)")
+                }
+                if let duration { result[key] = duration }
+                duration = nil
+                byteRange = nil
+            }
+        }
+        return result
+    }
+
+    /// `url#a-b` for a closed `Range: bytes=a-b`, else the bare URL.
+    static func segmentKey(_ url: URL, range: String?) -> String {
+        guard let range, range.hasPrefix("bytes="), !range.hasSuffix("-"), !range.contains(",") else { return url.absoluteString }
+        return url.absoluteString + "#" + range.dropFirst("bytes=".count)
     }
 
     private static func renditionCounts(_ types: [String]) -> String {

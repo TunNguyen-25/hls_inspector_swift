@@ -13,10 +13,14 @@ struct HLSExchangeRecord {
     var redirect: URL?
     var playlist: String?
     var metrics: URLSessionTaskTransactionMetrics?
+    /// `#EXTINF` of this segment, from a media playlist seen earlier (matched by URL + byte range).
+    var segmentDuration: TimeInterval?
     var session = 0
     var startedAt = Date()
 
     var isFinished: Bool { response != nil || error != nil }
+    /// Body bytes as received on the network (before gzip decoding, incl. framing). Nil without metrics.
+    var wireBytes: Int? { metrics.map { Int($0.countOfResponseBodyBytesReceived) } }
 }
 
 /// Per-task URLSession delegate: joins the completion result with the task metrics

@@ -72,6 +72,47 @@ final class HLSLoggerTests: XCTestCase {
         XCTAssertTrue(lines.contains("│ Error    timed out"))
     }
 
+    func testResponseCutOffMidBodyIsAFailure() {
+        let url = cdn("/a.ts")
+        var record = HLSExchangeRecord(id: 2, method: "GET", url: url, requestHeaders: [])
+        record.response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: [:])
+        record.error = "The network connection was lost."
+        let lines = HLSLogger.format(record)
+        XCTAssertEqual(lines.first, "┌─ #2 ❌ 200 GET · segment · a.ts")
+        XCTAssertTrue(lines.contains("│ Error    The network connection was lost."))
+        let session = HLSStore.Session(id: 1, url: url, startedAt: Date(), lastActivity: Date(), records: [record])
+        XCTAssertEqual(session.failedCount, 1)
+    }
+
+    func testSegmentDurationsFollowByteRanges() {
+        let base = cdn("/v6/prog_index.m3u8")
+        let media = """
+        #EXTM3U
+        #EXT-X-MAP:URI="main.mp4",BYTERANGE="719@0"
+        #EXTINF:6.0,
+        #EXT-X-BYTERANGE:1000@719
+        main.mp4
+        #EXTINF:5.5,
+        #EXT-X-BYTERANGE:500
+        main.mp4
+        #EXTINF:4,
+        /other/seg.ts
+        """
+        let durations = HLSLogger.segmentDurations(in: media, base: base)
+        let segment = cdn("/v6/main.mp4")
+        XCTAssertEqual(durations[HLSLogger.segmentKey(segment, range: "bytes=719-1718")], 6.0)
+        XCTAssertEqual(durations[HLSLogger.segmentKey(segment, range: "bytes=1719-2218")], 5.5) // continues the previous range
+        XCTAssertEqual(durations[HLSLogger.segmentKey(cdn("/other/seg.ts"), range: nil)], 4)
+        XCTAssertEqual(HLSLogger.segmentKey(segment, range: "bytes=0-"), segment.absoluteString) // open range: bare URL
+
+        var record = HLSExchangeRecord(id: 3, method: "GET", url: segment, requestHeaders: [])
+        record.response = HTTPURLResponse(url: segment, statusCode: 206, httpVersion: nil, headerFields: [:])
+        record.bodyBytes = 750_000
+        record.elapsedMs = 600
+        record.segmentDuration = 6
+        XCTAssertTrue(HLSLogger.format(record).contains("│ Segment  6.0s · load 0.10× · media 1.0 Mbps"))
+    }
+
     func testActiveWindowFollowsTargetDuration() {
         XCTAssertEqual(HLSStore.targetDuration(in: "#EXTM3U\r\n#EXT-X-TARGETDURATION:6\r\n#EXTINF:6,\r\na.ts"), 6)
         XCTAssertNil(HLSStore.targetDuration(in: "#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=1\nhd.m3u8"))

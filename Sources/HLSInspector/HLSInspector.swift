@@ -26,8 +26,14 @@ public final class HLSInspector {
 
     private let queue = DispatchQueue(label: "HLSInspector")
     private let logger = HLSLogger()
-    private let session = URLSession(configuration: .ephemeral)
+    private let session: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.urlCache = nil // ephemeral still has a 512 KB memory cache; the proxy must always hit the CDN
+        return URLSession(configuration: configuration)
+    }()
     private let lock = NSLock()
+    // ponytail: grows with every segment of a live stream; wiped at a cap instead of evicting per session.
+    private var segmentDurations: [String: TimeInterval] = [:] // under `lock`
     private var listener: NWListener?
     private var lanListener: NWListener?
     private var mapper: HLSURLMapper?
@@ -112,7 +118,9 @@ public final class HLSInspector {
             case .failed(let error):
                 self?.logger.error("listener on \(port) failed: \(error.localizedDescription)")
                 ready.signal()
-                if let listener { self?.stop(listener) }
+                // Not on `queue`: startIfNeeded may hold `lock` while it waits for the fallback listener,
+                // whose state updates arrive on this same queue. `stop` runs once that lock is released.
+                if let listener { DispatchQueue.global().async { self?.stop(listener) } }
             default:
                 break
             }
@@ -191,6 +199,7 @@ public final class HLSInspector {
         }
 
         let forwarded = head.headers.filter { !Self.droppedRequestHeaders.contains($0.0.lowercased()) }
+        let range = forwarded.first { $0.0.lowercased() == "range" }?.1
         var request = URLRequest(url: upstream)
         request.httpMethod = head.method
         for (name, value) in forwarded { request.addValue(value, forHTTPHeaderField: name) }
@@ -207,8 +216,10 @@ public final class HLSInspector {
         let task = session.dataTask(with: request) { [weak self] data, response, error in
             guard let self else { return connection.cancel() }
             let elapsedMs = Int(Date().timeIntervalSince(start) * 1000)
-            guard let http = response as? HTTPURLResponse else {
+            // A response can come with an error (connection lost mid-body; data is then nil): still a failure.
+            guard let http = response as? HTTPURLResponse, error == nil else {
                 exchange.finish {
+                    $0.response = response as? HTTPURLResponse
                     $0.error = error?.localizedDescription ?? "no response"
                     $0.elapsedMs = elapsedMs
                 }
@@ -236,6 +247,7 @@ public final class HLSInspector {
                 playlist = text
                 body = Data(mapper.rewritePlaylist(text, base: upstream).utf8)
             }
+            let duration = self.segmentDuration(url: upstream, range: range, playlist: playlist)
 
             exchange.finish {
                 $0.response = http
@@ -243,6 +255,7 @@ public final class HLSInspector {
                 $0.elapsedMs = elapsedMs
                 $0.redirect = redirect
                 $0.playlist = playlist
+                $0.segmentDuration = duration
             }
 
             // HEAD keeps the origin's length; otherwise the (possibly decoded/rewritten) body's.
@@ -252,6 +265,19 @@ public final class HLSInspector {
         }
         task.delegate = exchange // metrics + redirect passthrough
         task.resume()
+    }
+
+    /// Remembers the `#EXTINF` of every segment in `playlist`, then looks up the one for `url` + `range`.
+    /// Playlists arrive before their segments, so a segment finds its duration here.
+    private func segmentDuration(url: URL, range: String?, playlist: String?) -> TimeInterval? {
+        lock.lock()
+        defer { lock.unlock() }
+        if let playlist {
+            if segmentDurations.count > 20_000 { segmentDurations.removeAll() }
+            segmentDurations.merge(HLSLogger.segmentDurations(in: playlist, base: url)) { $1 }
+            return nil
+        }
+        return segmentDurations[HLSLogger.segmentKey(url, range: range)] ?? segmentDurations[url.absoluteString]
     }
 
     /// LAN side: API/dashboard only, never the proxy (it would be an open proxy on the Wi-Fi).

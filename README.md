@@ -80,6 +80,7 @@ Don't call `wrap` while AirPlaying, because the receiver can't reach the iPhone'
   curl -s localhost:8765/__inspector/records/<id>     # details of one request
   ```
 - **Console**: subsystem `HLSInspector`, category `proxy`.
+- **What the numbers mean** (Vietnamese): [docs/STATS_INFO.md](docs/STATS_INFO.md) traces every dashboard value back to the code that produces it.
 
 If port 8765 is busy, the proxy uses a random port. Look for the `listening on 127.0.0.1:<port>` line in the log.
 

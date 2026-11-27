@@ -119,6 +119,8 @@ extension HLSStore {
         ]
         row["status"] = record.response?.statusCode
         row["error"] = record.error
+        row["wireBytes"] = record.wireBytes
+        row["duration"] = record.segmentDuration
         return row
     }
 
